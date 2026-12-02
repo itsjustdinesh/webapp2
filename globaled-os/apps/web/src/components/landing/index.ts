@@ -1,0 +1,13 @@
+export { Header } from './Header';
+export { Hero } from './Hero';
+export { SocialProofBar } from './SocialProofBar';
+export { ProblemSolution } from './ProblemSolution';
+export { JourneyTimeline } from './JourneyTimeline';
+export { AIFeatures } from './AIFeatures';
+export { InteractiveDemo } from './InteractiveDemo';
+export { StudentStories } from './StudentStories';
+export { UniversityPartners } from './UniversityPartners';
+export { Pricing } from './Pricing';
+export { FAQ } from './FAQ';
+export { FinalCTA } from './FinalCTA';
+export { Footer } from './Footer';

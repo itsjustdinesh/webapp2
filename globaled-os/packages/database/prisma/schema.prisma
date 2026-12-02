@@ -1,0 +1,867 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  CONSULTANT
+  UNIVERSITY_ADMIN
+  EMPLOYER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum SubscriptionTier {
+  FREE
+  PREMIUM
+  PRO
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  PAST_DUE
+  TRIALING
+  INCOMPLETE
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  INTERVIEW
+  OFFER
+  REJECTED
+  WITHDRAWN
+  ACCEPTED
+}
+
+enum VisaStatus {
+  NOT_STARTED
+  DOCUMENTS_GATHERING
+  APPOINTMENT_BOOKED
+  INTERVIEW_SCHEDULED
+  INTERVIEW_COMPLETED
+  PROCESSING
+  APPROVED
+  REJECTED
+  APPEAL
+}
+
+enum DocumentType {
+  PASSPORT
+  TRANSCRIPT
+  DEGREE_CERTIFICATE
+  LANGUAGE_TEST
+  SOP
+  LOR
+  CV
+  FINANCIAL_PROOF
+  INSURANCE
+  ADMISSION_LETTER
+  VISA_FORM
+  PHOTOS
+  APS_CERTIFICATE
+  BLOCKED_ACCOUNT
+  HEALTH_INSURANCE
+  MOTIVATION_LETTER
+  OTHER
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  OVERDUE
+  CANCELLED
+}
+
+enum UniversityType {
+  PUBLIC
+  UAS
+  PRIVATE
+  ART
+}
+
+enum ProgramLanguage {
+  ENGLISH
+  GERMAN
+  BILINGUAL
+}
+
+enum IntakeSeason {
+  WINTER
+  SUMMER
+}
+
+model User {
+  id                    String   @id @default(cuid())
+  clerkId               String   @unique
+  email                 String   @unique
+  firstName             String
+  lastName              String
+  avatarUrl             String?
+  role                  UserRole @default(STUDENT)
+  subscriptionTier      SubscriptionTier @default(FREE)
+  subscriptionStatus    SubscriptionStatus?
+  stripeCustomerId      String?
+  stripeSubscriptionId  String?
+  onboardingCompleted   Boolean  @default(false)
+  onboardingStep        Int      @default(0)
+  aiCreditsUsed         Int      @default(0)
+  aiCreditsLimit        Int      @default(10000)
+  lastActiveAt          DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  deletedAt             DateTime?
+
+  academicProfile       AcademicProfile?
+  languageTests         LanguageTest[]
+  preferences           UserPreferences?
+  subscription          Subscription?
+  applications          Application[]
+  visaApplications      VisaApplication[]
+  documents             Document[]
+  tasks                 Task[]
+  financeProfile        FinanceProfile?
+  housingSearches       HousingSearch[]
+  jobApplications       JobApplication[]
+  chatSessions          ChatSession[]
+  notifications         Notification[]
+  savedUniversities     SavedUniversity[]
+  savedPrograms         SavedProgram[]
+  savedScholarships     SavedScholarship[]
+  activityLogs          ActivityLog[]
+
+  @@index([clerkId])
+  @@index([email])
+  @@index([role])
+}
+
+model AcademicProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  degree          String
+  university      String
+  fieldOfStudy    String
+  cgpa            Float?
+  percentage      Float?
+  graduationYear  Int
+  currentYear     Int?
+  backlogs        Int      @default(0)
+  achievements    String?
+  publications    String?
+  workExperience  Json?    // Array of {company, role, duration, description}
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model LanguageTest {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  testType     String   // IELTS, TOEFL, GRE, GMAT, TESTDAF, DSH, GOETHE
+  overallScore Float
+  listening    Float?
+  reading      Float?
+  writing      Float?
+  speaking     Float?
+  testDate     DateTime
+  expiryDate   DateTime?
+  certificateUrl String?
+  verified     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model UserPreferences {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetCountries    String[] // Country codes
+  targetFields       String[] // Field of study codes
+  targetIntake       IntakeSeason?
+  targetYear         Int?
+  budgetMin          Int?     // In EUR
+  budgetMax          Int?     // In EUR
+  preferredLanguage  ProgramLanguage?
+  universityTypes    UniversityType[]
+  minQsRank          Int?
+  maxQsRank          Int?
+  notificationsEmail Boolean  @default(true)
+  notificationsPush  Boolean  @default(true)
+  notificationsSms   Boolean  @default(false)
+  notificationsWhatsapp Boolean @default(false)
+  timezone           String   @default('UTC')
+  locale             String   @default('en')
+  theme              String   @default('system')
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model Subscription {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tier                 SubscriptionTier
+  status               SubscriptionStatus
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  stripePriceId        String?
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean  @default(false)
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([stripeCustomerId])
+  @@index([stripeSubscriptionId])
+}
+
+model University {
+  id              String        @id @default(cuid())
+  name            String
+  shortName       String?
+  type            UniversityType
+  country         String        @default("DE")
+  countryCode     String        @default("DE")
+  state           String?
+  city            String
+  website         String
+  logoUrl         String?
+  description     String?
+  qsRank          Int?
+  theRank         Int?
+  usNewsRank      Int?
+  nationalRank    Int?
+  studentsTotal   Int?
+  studentsIntl    Int?
+  facultyRatio    String?
+  acceptanceRate  Float?
+  graduationRate  Float?
+  employmentRate  Float?
+  avgSalary       Int?
+  verified        Boolean       @default(false)
+  verifiedAt      DateTime?
+  dataSource      String?
+  partnershipTier String?       // Strategic, Standard, Basic
+  partnershipSince DateTime?
+  contractUrl     String?
+  commissionRate  Float?
+  slaHours        Int?
+  contactEmail    String?
+  contactName     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  programs        Program[]
+  reviews         UniversityReview[]
+  partnerships    Partnership[]
+
+  @@index([country])
+  @@index([city])
+  @@index([type])
+  @@index([qsRank])
+  @@index([partnershipTier])
+}
+
+model Program {
+  id              String        @id @default(cuid())
+  universityId    String
+  university      University    @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  name            String
+  degree          String        // M.Sc., M.A., MBA, etc.
+  fieldOfStudy    String
+  durationSemesters Int
+  language        ProgramLanguage
+  tuitionFeePerYear Int        // In EUR, 0 for free
+  tuitionCurrency String        @default("EUR")
+  ectsCredits     Int           @default(120)
+  description     String?
+  curriculum      Json?         // Array of semesters with courses
+  requirements    Json?         // Academic, language, documents
+  deadlines       Json?         // {winter: "2025-01-15", summer: "2025-07-15"}
+  intakeSeasons   IntakeSeason[]
+  startDates      Json?         // {winter: "2025-10-01", summer: "2025-04-01"}
+  acceptanceRate  Float?
+  matchScore      Float?        // AI computed
+  isActive        Boolean       @default(true)
+  dataQuality     Float         @default(100)
+  lastSyncedAt    DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  applications    Application[]
+  savedBy         SavedProgram[]
+  reviews         ProgramReview[]
+
+  @@index([universityId])
+  @@index([fieldOfStudy])
+  @@index([language])
+  @@index([tuitionFeePerYear])
+  @@index([intakeSeasons])
+}
+
+model Application {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  programId       String
+  program         Program          @relation(fields: [programId], references: [id], onDelete: Cascade)
+  universityId    String
+  intakeSeason    IntakeSeason
+  intakeYear      Int
+  status          ApplicationStatus @default(DRAFT)
+  matchScore      Float?
+  submittedAt     DateTime?
+  deadline        DateTime?
+  decisionDate    DateTime?
+  notes           String?
+  documents       Document[]
+  sopVersions     SopVersion[]
+  lorRequests     LorRequest[]
+  cvVersions      CvVersion[]
+  tracker         ApplicationTracker?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  deletedAt       DateTime?
+
+  @@index([userId])
+  @@index([programId])
+  @@index([universityId])
+  @@index([status])
+  @@index([intakeSeason, intakeYear])
+}
+
+model ApplicationTracker {
+  id            String   @id @default(cuid())
+  applicationId String   @unique
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  stage         String   @default("documents") // documents, sop, lors, cv, submitted, interview, decision
+  progress      Int      @default(0)
+  kanbanColumn  String   @default("draft")
+  lastAction    String?
+  lastActionAt  DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model SopVersion {
+  id            String   @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  version       Int
+  content       String
+  wordCount     Int
+  aiGenerated   Boolean  @default(true)
+  prompt        String?
+  feedback      String?
+  isActive      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([applicationId])
+}
+
+model LorRequest {
+  id            String   @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  recommenderName String
+  recommenderEmail String
+  recommenderRole String  // professor, employer, etc.
+  status        String   @default("pending") // pending, sent, completed, declined
+  sentAt        DateTime?
+  completedAt   DateTime?
+  documentId    String?
+  document      Document? @relation(fields: [documentId], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([applicationId])
+}
+
+model CvVersion {
+  id            String   @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  version       Int
+  content       Json     // Structured CV data
+  atsScore      Int?
+  format        String   @default("german") // german, europass, standard
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([applicationId])
+}
+
+model VisaApplication {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId   String?
+  application     Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  country         String      @default("DE")
+  visaType        String      @default("student")
+  status          VisaStatus  @default(NOT_STARTED)
+  embassy         String?
+  appointmentDate DateTime?
+  interviewDate   DateTime?
+  decisionDate    DateTime?
+  documents       VisaDocument[]
+  interviewSessions InterviewSession[]
+  checklist       VisaChecklist?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+
+  @@index([userId])
+  @@index([status])
+  @@index([country])
+}
+
+model VisaDocument {
+  id                String      @id @default(cuid())
+  visaApplicationId String
+  visaApplication   VisaApplication @relation(fields: [visaApplicationId], references: [id], onDelete: Cascade)
+  documentType      DocumentType
+  status            String      @default("missing") // missing, uploaded, validated, rejected
+  fileUrl           String?
+  fileName          String?
+  validatedAt       DateTime?
+  validatedBy       String?     // ai, manual
+  issues            String?
+  isRequired        Boolean     @default(true)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@index([visaApplicationId])
+}
+
+model VisaChecklist {
+  id                String   @id @default(cuid())
+  visaApplicationId String   @unique
+  visaApplication   VisaApplication @relation(fields: [visaApplicationId], references: [id], onDelete: Cascade)
+  progress          Int      @default(0)
+  lastUpdated       DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model InterviewSession {
+  id                String   @id @default(cuid())
+  visaApplicationId String
+  visaApplication   VisaApplication @relation(fields: [visaApplicationId], references: [id], onDelete: Cascade)
+  category          String   // study_plan, finances, return_intent, program_fit
+  questions         Json     // Array of {question, answer, feedback, score}
+  overallScore      Int?
+  feedback          String?
+  duration          Int?     // seconds
+  recordingUrl      String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([visaApplicationId])
+}
+
+model Document {
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId   String?
+  application     Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  visaApplicationId String?
+  visaApplication VisaApplication? @relation(fields: [visaApplicationId], references: [id], onDelete: SetNull)
+  type            DocumentType
+  fileName        String
+  fileUrl         String
+  fileSize        Int
+  mimeType        String
+  status          String       @default("uploaded") // uploaded, processing, analyzed, validated, rejected
+  ocrText         String?
+  extractedData   Json?
+  aiAnalysis      Json?
+  validation      Json?
+  version         Int          @default(1)
+  parentDocumentId String?
+  parentDocument  Document?    @relation("DocumentVersions", fields: [parentDocumentId], references: [id])
+  versions        Document[]   @relation("DocumentVersions")
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  deletedAt       DateTime?
+
+  @@index([userId])
+  @@index([applicationId])
+  @@index([visaApplicationId])
+  @@index([type])
+  @@index([status])
+}
+
+model FinanceProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  totalBudget     Int?     // In EUR
+  currency        String   @default("EUR")
+  blockedAccountProvider String?
+  blockedAccountAmount Int?
+  blockedAccountOpenedAt DateTime?
+  healthInsuranceProvider String?
+  healthInsuranceType String? // public, private
+  monthlyIncome   Int?
+  monthlyExpenses Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Expense {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category        String   // rent, food, transport, health, phone, leisure, study, misc
+  amount          Int      // In cents
+  currency        String   @default("EUR")
+  date            DateTime
+  description     String?
+  recurring       Boolean  @default(false)
+  recurrenceRule  String?  // monthly, weekly, etc.
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
+  @@index([date])
+  @@index([category])
+}
+
+model Budget {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month           DateTime // First day of month
+  category        String
+  budgetedAmount  Int      // In cents
+  spentAmount     Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, month, category])
+  @@index([userId, month])
+}
+
+model HousingSearch {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city            String
+  housingType     String   // dorm, wg, apartment, studio
+  budgetMin       Int?
+  budgetMax       Int?
+  moveInDate      DateTime?
+  duration        String?  // 6m, 12m, 24m
+  status          String   @default("searching") // searching, viewing, applied, secured
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  listings        HousingListing[]
+  @@index([userId])
+  @@index([city])
+  @@index([status])
+}
+
+model HousingListing {
+  id              String   @id @default(cuid())
+  searchId        String
+  search          HousingSearch @relation(fields: [searchId], references: [id], onDelete: Cascade)
+  externalId      String
+  source          String   // studentenwerk, wg-gesucht, housinganywhere, uniplaces
+  title           String
+  address         String
+  city            String
+  rent            Int      // Monthly in EUR
+  deposit         Int?
+  size            Int?     // sqm
+  rooms           Int?
+  housingType     String
+  availableFrom   DateTime
+  availableUntil  DateTime?
+  images          String[]
+  description     String?
+  contactInfo     Json?
+  fraudScore      Float?   // 0-100
+  fraudFlags      String[] // AI detected issues
+  neighborhoodScore Json?  // {safety, transport, groceries, nightlife, overall}
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([searchId])
+  @@index([city])
+  @@index([fraudScore])
+}
+
+model JobApplication {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId           String?
+  company         String
+  position        String
+  location        String
+  jobType         String   // full-time, part-time, internship, werkstudent
+  visaSponsorship Boolean  @default(false)
+  salaryMin       Int?
+  salaryMax       Int?
+  salaryCurrency  String   @default("EUR")
+  status          String   @default("saved") // saved, applied, screening, interview, offer, rejected
+  appliedAt       DateTime?
+  matchScore      Float?
+  atsScore        Int?
+  resumeVersionId String?
+  coverLetterId   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([company])
+}
+
+model ChatSession {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  agent           String?  // auto, admissions, visa, finance, etc.
+  context         Json?    // User profile snapshot
+  messageCount    Int      @default(0)
+  tokensUsed      Int      @default(0)
+  costUsd         Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  messages        ChatMessage[]
+  @@index([userId])
+}
+
+model ChatMessage {
+  id              String   @id @default(cuid())
+  sessionId       String
+  session         ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role            String   // user, assistant, system, tool
+  content         String
+  agent           String?
+  toolCalls       Json?
+  toolResults     Json?
+  citations       Json?
+  tokensUsed      Int      @default(0)
+  costUsd         Float    @default(0)
+  createdAt       DateTime @default(now())
+
+  @@index([sessionId])
+}
+
+model Notification {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type            String   // deadline, status_change, ai_insight, payment, system
+  title           String
+  message         String
+  data            Json?
+  read            Boolean  @default(false)
+  readAt          DateTime?
+  channels        String[] // in_app, email, push, sms, whatsapp
+  sentAt          DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@index([read])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model Task {
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId   String?
+  application     Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  visaApplicationId String?
+  visaApplication VisaApplication? @relation(fields: [visaApplicationId], references: [id], onDelete: SetNull)
+  title           String
+  description     String?
+  priority        TaskPriority @default(MEDIUM)
+  status          TaskStatus   @default(PENDING)
+  stage           Int?
+  dueDate         DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([dueDate])
+  @@index([status])
+  @@index([priority])
+}
+
+model UniversityReview {
+  id            String   @id @default(cuid())
+  universityId  String
+  university    University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating        Int      // 1-5
+  title         String
+  content       String
+  program       String?
+  intake        String?
+  verified      Boolean  @default(false)
+  helpful       Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([universityId])
+  @@index([userId])
+}
+
+model ProgramReview {
+  id            String   @id @default(cuid())
+  programId     String
+  program       Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating        Int
+  title         String
+  content       String
+  workload      Int?     // 1-5
+  difficulty    Int?     // 1-5
+  professors    Int?     // 1-5
+  facilities    Int?     // 1-5
+  career        Int?     // 1-5
+  verified      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([programId])
+  @@index([userId])
+}
+
+model Partnership {
+  id              String   @id @default(cuid())
+  universityId    String
+  university      University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  tier            String   // Strategic, Standard, Basic
+  since           DateTime
+  expiresAt       DateTime?
+  contractUrl     String?
+  commissionRate  Float?
+  slaHours        Int?
+  contactEmail    String?
+  contactName     String?
+  status          String   @default("active") // active, expired, terminated
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([universityId])
+  @@index([status])
+}
+
+model SavedUniversity {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  universityId  String
+  university    University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  notes         String?
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, universityId])
+  @@index([userId])
+}
+
+model SavedProgram {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  programId     String
+  program       Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  notes         String?
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, programId])
+  @@index([userId])
+}
+
+model SavedScholarship {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scholarshipId String
+  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+  status        String   @default("saved") // saved, applied, awarded
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, scholarshipId])
+  @@index([userId])
+}
+
+model Scholarship {
+  id              String   @id @default(cuid())
+  name            String
+  provider        String
+  country         String
+  fieldOfStudy    String[]
+  degreeLevel     String[] // bachelors, masters, phd
+  amount          String   // e.g., "€934/month + tuition"
+  currency        String   @default("EUR")
+  duration        String?  // e.g., "12 months"
+  deadline        DateTime
+  eligibility     Json     // Requirements
+  applicationUrl  String
+  description     String?
+  tags            String[]
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([country])
+  @@index([deadline])
+  @@index([isActive])
+}
+
+model ActivityLog {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action        String
+  entityType    String
+  entityId      String
+  oldData       Json?
+  newData       Json?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
